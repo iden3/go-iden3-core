@@ -9,9 +9,6 @@ import (
 	"fmt"
 	"math/big"
 	"time"
-
-	"github.com/iden3/go-iden3-crypto/poseidon"
-	"github.com/iden3/go-iden3-crypto/utils"
 )
 
 /*
@@ -152,18 +149,7 @@ type Claim struct {
 
 // NewClaimFromBigInts creates new Claim from bigInts.
 func NewClaimFromBigInts(raw [8]*big.Int) (*Claim, error) {
-	var c Claim
-	for i := 0; i < 4; i++ {
-		err := c.index[i].SetInt(raw[i])
-		if err != nil {
-			return nil, err
-		}
-		err = c.value[i].SetInt(raw[i+4])
-		if err != nil {
-			return nil, err
-		}
-	}
-	return &c, nil
+	return BN254.NewClaimFromBigInts(raw)
 }
 
 // subjectFlag for the time being describes the location of ID (in index or value
@@ -394,26 +380,17 @@ func WithMerklizedRoot(r *big.Int, pos MerklizedRootPosition) Option {
 
 // HIndex calculates the hash of the Index of the Claim
 func (c *Claim) HIndex() (*big.Int, error) {
-	return poseidon.Hash(ElemBytesToInts(c.index[:]))
+	return BN254.HIndex(c)
 }
 
 // HValue calculates the hash of the Value of the Claim
 func (c *Claim) HValue() (*big.Int, error) {
-	return poseidon.Hash(ElemBytesToInts(c.value[:]))
+	return BN254.HValue(c)
 }
 
 // HiHv returns the HIndex and HValue of the Claim
 func (c *Claim) HiHv() (*big.Int, *big.Int, error) {
-	hi, err := c.HIndex()
-	if err != nil {
-		return nil, nil, err
-	}
-	hv, err := c.HValue()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return hi, hv, nil
+	return BN254.HiHv(c)
 }
 
 // SetSchemaHash updates claim's schema hash.
@@ -518,9 +495,7 @@ func (c *Claim) GetVersion() uint32 {
 
 // SetIndexMerklizedRoot sets merklized root to index. Removes root from value[2] if any.
 func (c *Claim) SetIndexMerklizedRoot(r *big.Int) error {
-	c.resetValueMerklizedRoot()
-	c.setFlagMerklized(MerklizedRootPositionIndex)
-	return setSlotInt(&c.index[2], r, SlotNameIndexA)
+	return BN254.SetIndexMerklizedRoot(c, r)
 }
 func (c *Claim) resetIndexMerklizedRoot() {
 	var zeroBytes ElemBytes
@@ -529,9 +504,7 @@ func (c *Claim) resetIndexMerklizedRoot() {
 
 // SetValueMerklizedRoot sets merklized root to value. Removes root from index[2] if any.
 func (c *Claim) SetValueMerklizedRoot(r *big.Int) error {
-	c.resetIndexMerklizedRoot()
-	c.setFlagMerklized(MerklizedRootPositionValue)
-	return setSlotInt(&c.value[2], r, SlotNameValueA)
+	return BN254.SetValueMerklizedRoot(c, r)
 }
 
 func (c *Claim) resetValueMerklizedRoot() {
@@ -645,8 +618,7 @@ func (c *Claim) GetExpirationDate() (time.Time, bool) {
 // SetIndexData sets data to index slots A & B.
 // Returns ErrSlotOverflow if slotA or slotB value are too big.
 func (c *Claim) SetIndexData(slotA, slotB ElemBytes) error {
-	slotsAsInts := []*big.Int{slotA.ToInt(), slotB.ToInt()}
-	if !utils.CheckBigIntArrayInField(slotsAsInts) {
+	if !BN254.inField(slotA.ToInt()) || !BN254.inField(slotB.ToInt()) {
 		return ErrDataOverflow
 	}
 
@@ -668,18 +640,13 @@ func (c *Claim) SetIndexDataBytes(slotA, slotB []byte) error {
 // SetIndexDataInts sets data to index slots A & B.
 // Returns ErrSlotOverflow if slotA or slotB value are too big.
 func (c *Claim) SetIndexDataInts(slotA, slotB *big.Int) error {
-	err := setSlotInt(&c.index[2], slotA, SlotNameIndexA)
-	if err != nil {
-		return err
-	}
-	return setSlotInt(&c.index[3], slotB, SlotNameIndexB)
+	return BN254.SetIndexDataInts(c, slotA, slotB)
 }
 
 // SetValueData sets data to value slots A & B.
 // Returns ErrSlotOverflow if slotA or slotB value are too big.
 func (c *Claim) SetValueData(slotA, slotB ElemBytes) error {
-	slotsAsInts := []*big.Int{slotA.ToInt(), slotB.ToInt()}
-	if !utils.CheckBigIntArrayInField(slotsAsInts) {
+	if !BN254.inField(slotA.ToInt()) || !BN254.inField(slotB.ToInt()) {
 		return ErrDataOverflow
 	}
 
@@ -701,11 +668,7 @@ func (c *Claim) SetValueDataBytes(slotA, slotB []byte) error {
 // SetValueDataInts sets data to value slots A & B.
 // Returns ErrSlotOverflow if slotA or slotB value are too big.
 func (c *Claim) SetValueDataInts(slotA, slotB *big.Int) error {
-	err := setSlotInt(&c.value[2], slotA, SlotNameValueA)
-	if err != nil {
-		return err
-	}
-	return setSlotInt(&c.value[3], slotB, SlotNameValueB)
+	return BN254.SetValueDataInts(c, slotA, slotB)
 }
 
 func setSlotBytes(slot *ElemBytes, value []byte, slotName SlotName) error {
@@ -713,7 +676,7 @@ func setSlotBytes(slot *ElemBytes, value []byte, slotName SlotName) error {
 		return ErrSlotOverflow{slotName}
 	}
 	copy((*slot)[:], value)
-	if !utils.CheckBigIntInField(slot.ToInt()) {
+	if !BN254.inField(slot.ToInt()) {
 		return ErrSlotOverflow{slotName}
 	}
 	memset((*slot)[len(value):], 0)
@@ -721,15 +684,7 @@ func setSlotBytes(slot *ElemBytes, value []byte, slotName SlotName) error {
 }
 
 func setSlotInt(slot *ElemBytes, value *big.Int, slotName SlotName) error {
-	if value == nil {
-		value = big.NewInt(0)
-	}
-
-	err := slot.SetInt(value)
-	if err == ErrDataOverflow {
-		return ErrSlotOverflow{slotName}
-	}
-	return err
+	return BN254.setSlotInt(slot, value, slotName)
 }
 
 // RawSlots returns raw bytes of claim's index and value
@@ -774,44 +729,7 @@ func (c Claim) MarshalJSON() ([]byte, error) {
 }
 
 func (c *Claim) UnmarshalJSON(in []byte) error {
-	var sVals []string
-	err := json.Unmarshal(in, &sVals)
-	if err != nil {
-		return err
-	}
-
-	if len(sVals) != len(c.index)+len(c.value) {
-		return errors.New("invalid number of claim's slots")
-	}
-
-	var (
-		intVal *big.Int
-		ok     bool
-	)
-
-	for i := 0; i < len(c.index); i++ {
-		intVal, ok = new(big.Int).SetString(sVals[i], 10)
-		if !ok {
-			return fmt.Errorf("can't parse int for index field #%v", i)
-		}
-		err = c.index[i].SetInt(intVal)
-		if err != nil {
-			return fmt.Errorf("can't set index field #%v: %w", i, err)
-		}
-	}
-
-	for i := 0; i < len(c.value); i++ {
-		intVal, ok = new(big.Int).SetString(sVals[i+len(c.index)], 10)
-		if !ok {
-			return fmt.Errorf("can't parse int for value field #%v", i)
-		}
-		err = c.value[i].SetInt(intVal)
-		if err != nil {
-			return fmt.Errorf("can't set value field #%v: %w", i, err)
-		}
-	}
-
-	return nil
+	return BN254.unmarshalJSON(c, in)
 }
 
 // Hex returns hex representation of binary claim
@@ -836,39 +754,11 @@ func (c Claim) MarshalBinary() ([]byte, error) {
 }
 
 func (c *Claim) UnmarshalBinary(data []byte) error {
-	wantLen := len(c.index)*len(c.index[0]) + len(c.value)*len(c.value[0])
-	if len(data) != wantLen {
-		return errors.New("unexpected length of input data")
-	}
-
-	offset := 0
-	for i := range c.index {
-		copy(c.index[i][:], data[offset:])
-		offset += len(c.index[i])
-		_, err := fieldBytesToInt(c.index[i][:])
-		if err != nil {
-			return fmt.Errorf("can't set index slot #%v: %w", i, err)
-		}
-	}
-	for i := range c.value {
-		copy(c.value[i][:], data[offset:])
-		offset += len(c.value[i])
-		_, err := fieldBytesToInt(c.value[i][:])
-		if err != nil {
-			return fmt.Errorf("can't set value slot #%v: %w", i, err)
-		}
-	}
-
-	return nil
+	return BN254.unmarshalBinary(c, data)
 }
 
 func (c *Claim) FromHex(hexStr string) error {
-
-	data, err := hex.DecodeString(hexStr)
-	if err != nil {
-		return err
-	}
-	return c.UnmarshalBinary(data)
+	return BN254.unmarshalHex(c, hexStr)
 }
 
 // GetMerklizedPosition returns the position at which the Merklize flag is stored.

@@ -4,7 +4,7 @@ import (
 	"encoding/hex"
 	"math/big"
 
-	"github.com/iden3/go-iden3-crypto/utils"
+	"github.com/iden3/go-iden3-crypto/v2/utils"
 )
 
 // ElemBytes length is 32 bytes. But not all 32-byte values are valid.
@@ -21,13 +21,7 @@ func (el ElemBytes) ToInt() *big.Int {
 // And checks that the value is valid (fits in Field Q).
 // Returns ErrDataOverflow if the value is too large
 func (el *ElemBytes) SetInt(value *big.Int) error {
-	val, err := fieldIntToBytes(value)
-	if err != nil {
-		return err
-	}
-	copy((*el)[:], val)
-	memset((*el)[len(val):], 0)
-	return nil
+	return BN254.setInt(el, value)
 }
 
 // Hex returns HEX representation of ElemBytes
@@ -38,13 +32,7 @@ func (el ElemBytes) Hex() string {
 // NewElemBytesFromInt creates new ElemBytes from *big.Int.
 // Returns error ErrDataOverflow if value is too large to fill the Field Q.
 func NewElemBytesFromInt(i *big.Int) (ElemBytes, error) {
-	val, err := fieldIntToBytes(i)
-	if err != nil {
-		return ElemBytes{}, err
-	}
-	var s ElemBytes
-	copy(s[:], val)
-	return s, nil
+	return BN254.NewElemBytesFromInt(i)
 }
 
 // ElemBytesToInts converts slice of ElemBytes to slice of *big.Int
@@ -60,23 +48,6 @@ func bytesToInt(in []byte) *big.Int {
 	return new(big.Int).SetBytes(utils.SwapEndianness(in))
 }
 
-func fieldBytesToInt(in []byte) (*big.Int, error) {
-	i := bytesToInt(in)
-	if !utils.CheckBigIntInField(i) {
-		return nil, ErrDataOverflow
-	}
-
-	return i, nil
-}
-
 func intToBytes(in *big.Int) []byte {
 	return utils.SwapEndianness(in.Bytes())
-}
-
-func fieldIntToBytes(in *big.Int) ([]byte, error) {
-	if !utils.CheckBigIntInField(in) {
-		return nil, ErrDataOverflow
-	}
-
-	return intToBytes(in), nil
 }

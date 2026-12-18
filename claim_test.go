@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/iden3/go-iden3-crypto/poseidon"
-	"github.com/iden3/go-iden3-crypto/utils"
+	"github.com/iden3/go-iden3-crypto/v2/poseidon"
+	"github.com/iden3/go-iden3-crypto/v2/utils"
 	"github.com/stretchr/testify/require"
 )
 
