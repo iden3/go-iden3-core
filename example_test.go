@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/iden3/go-iden3-crypto/poseidon"
+	"github.com/iden3/go-iden3-crypto/v2/poseidon"
 )
 
 func ExampleNewClaim() {

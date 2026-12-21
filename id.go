@@ -6,7 +6,6 @@ import (
 	"errors"
 	"math/big"
 
-	"github.com/iden3/go-iden3-crypto/poseidon"
 	"github.com/mr-tron/base58"
 )
 
@@ -45,24 +44,7 @@ func NewID(typ [2]byte, genesis [genesisLn]byte) ID {
 
 // ProfileID calculates the Profile ID from the Identity and profile nonce. If nonce is empty or zero ID is returned
 func ProfileID(id ID, nonce *big.Int) (ID, error) {
-
-	if nonce == nil || big.NewInt(0).Cmp(nonce) == 0 {
-		return id, nil
-	}
-
-	hash, err := poseidon.Hash([]*big.Int{id.BigInt(), nonce})
-	if err != nil {
-		return ID{}, err
-	}
-
-	typ, _, _, err := DecomposeID(id)
-	if err != nil {
-		return ID{}, err
-	}
-
-	var genesis [genesisLn]byte
-	copy(genesis[:], firstNBytes(hash, genesisLn))
-	return NewID(typ, genesis), nil
+	return BN254.ProfileID(id, nonce)
 }
 
 // firstNBytes encodes big int in little endian representation and return
@@ -201,36 +183,19 @@ func CheckChecksum(id ID) bool {
 }
 
 // NewIDFromIdenState calculates the genesis ID from an Identity State.
+// The state must fit in the BN254 field, otherwise ErrDataOverflow is returned.
+// Use BLS12381.NewIDFromIdenState for a BLS12-381 state.
 func NewIDFromIdenState(typ [2]byte, state *big.Int) (*ID, error) {
-	var idGenesisBytes [genesisLn]byte
-
-	idenStateData, err := NewElemBytesFromInt(state)
-	if err != nil {
-		return nil, err
-	}
-
-	// we take last 27 bytes, because of swapped endianness
-	copy(idGenesisBytes[:], idenStateData[len(idenStateData)-genesisLn:])
-	id := NewID(typ, idGenesisBytes)
-	return &id, nil
+	return BN254.NewIDFromIdenState(typ, state)
 }
 
 // IdenState calculates the Identity State from the Claims Tree Root,
 // Revocation Tree Root and Roots Tree Root.
 func IdenState(clr, rer, ror *big.Int) (*big.Int, error) {
-	return poseidon.Hash([]*big.Int{clr, rer, ror})
+	return BN254.IdenState(clr, rer, ror)
 }
 
 // CheckGenesisStateID check if the state is genesis for the id.
 func CheckGenesisStateID(id, state *big.Int) (bool, error) {
-	userID, err := IDFromInt(id)
-	if err != nil {
-		return false, err
-	}
-	identifier, err := NewIDFromIdenState(userID.Type(), state)
-	if err != nil {
-		return false, err
-	}
-
-	return id.Cmp(identifier.BigInt()) == 0, nil
+	return BN254.CheckGenesisStateID(id, state)
 }
